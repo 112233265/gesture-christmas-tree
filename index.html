@@ -55,10 +55,24 @@ h1{
 }
 .countdown b{color:#7df0c8;font-size:15px}
 .cam-card{
-  position:absolute;top:104px;right:16px;width:164px;border-radius:20px;padding:10px;
+  position:absolute;top:104px;right:16px;width:168px;border-radius:20px;padding:10px;z-index:25;
   background:rgba(5,18,42,.66);border:1px solid rgba(150,220,255,.35);backdrop-filter:blur(10px);
-  box-shadow:0 10px 30px rgba(0,0,0,.4)
+  box-shadow:0 10px 30px rgba(0,0,0,.4);
+  transition:width .38s cubic-bezier(.22,1,.36,1),padding .38s cubic-bezier(.22,1,.36,1),border-radius .38s ease
 }
+/* 预览放大：卡片变宽，预览画面随之放大，再点恢复 */
+.cam-card.is-zoom{width:min(300px,72vw)}
+/* 缩小：只收界面，video 保留小尺寸可见播放，识别送帧不受影响（切勿 display:none） */
+.cam-card.is-mini{width:74px;padding:5px;border-radius:18px}
+.cam-card.is-mini .expanded-only{display:none!important}
+.cam-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.cam-head-label{font-size:12.5px;font-weight:900;color:#ffe3a1;letter-spacing:.06em;white-space:nowrap}
+.minimize-btn{
+  flex:none;min-height:40px;padding:0 12px;border-radius:999px;
+  background:rgba(255,255,255,.14);border:1px solid rgba(255,215,130,.55);
+  color:#ffe3a1;font-size:13px;font-weight:900
+}
+.minimize-btn:active{transform:scale(.96)}
 .cam-btn{
   width:100%;border-radius:999px;padding:10px 8px;line-height:1.35;
   background:linear-gradient(180deg,#ffe08a,#ffc94f);color:#3a2703;font-weight:900;font-size:14px;
@@ -66,11 +80,43 @@ h1{
 }
 .cam-btn:active{transform:scale(.98)}
 .cam-btn.live{background:linear-gradient(180deg,#ffb1a1,#ff8a70);color:#4a1204}
-.preview-toggle{width:100%;background:none;color:#ffd76a;font-size:12.5px;font-weight:700;padding:8px 0 2px}
-.preview{display:none;margin-top:6px}
-.preview.open{display:block}
+.preview{display:block;margin-top:8px}
+.cam-card.is-mini .preview{margin-top:0}
 .preview video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:#0a1836;transform:scaleX(-1);display:block}
-.preview-wrap{position:relative}
+.preview-wrap{position:relative;cursor:pointer;border-radius:12px}
+.cam-placeholder{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:34px;pointer-events:none;z-index:1
+}
+.cam-card.is-live .cam-placeholder{display:none}
+.cam-card.is-mini .cam-placeholder{font-size:26px}
+.live-dot{
+  display:none;position:absolute;top:6px;left:6px;width:11px;height:11px;border-radius:50%;z-index:4;pointer-events:none;
+  background:#2ee66b;box-shadow:0 0 0 2px rgba(4,20,10,.55),0 0 10px rgba(46,230,107,.9);
+  animation:livePulse 1.6s ease-in-out infinite
+}
+@keyframes livePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.3)}}
+.cam-card.is-mini.is-live .live-dot{display:block}
+.mini-badge{
+  display:none;position:absolute;right:5px;bottom:5px;z-index:4;pointer-events:none;
+  padding:2px 7px;border-radius:999px;background:rgba(4,12,32,.85);
+  border:1px solid rgba(125,240,200,.6);color:#7df0c8;
+  font-size:11px;font-weight:900;font-variant-numeric:tabular-nums
+}
+.cam-card.is-mini.is-live .mini-badge{display:block}
+.zoom-btn{
+  position:absolute;right:6px;bottom:6px;z-index:5;min-height:40px;padding:0 12px;border-radius:999px;
+  background:rgba(4,12,32,.78);border:1px solid rgba(255,215,130,.55);
+  color:#ffe3a1;font-size:12px;font-weight:900;backdrop-filter:blur(6px)
+}
+.zoom-btn:active{transform:scale(.96)}
+.cam-card.is-mini .zoom-btn{display:none}
+.cam-card.is-mini .hand-tag{display:none!important}
+.mini-expand{
+  display:none;position:absolute;inset:0;width:100%;height:100%;min-height:40px;
+  background:transparent;z-index:6;border-radius:12px;padding:0
+}
+.cam-card.is-mini .mini-expand{display:block}
 .hand-tag{position:absolute;left:8px;top:8px;z-index:2;display:none;padding:5px 10px;border-radius:999px;
   background:rgba(4,12,32,.8);border:1px solid rgba(255,215,130,.55);backdrop-filter:blur(6px);
   font-size:12px;font-weight:900;color:#ffe3a1;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -173,7 +219,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;bac
 .toast.show{opacity:1;transform:translate(-50%,0)}
 /* 摄像头手势开启 = 流畅模式：安卓上同时跑识别时降合成负载，关闭后自动恢复 */
 body.cam-live .countdown,body.cam-live .cam-card,body.cam-live .mode-pill,
-body.cam-live .control-bar,body.cam-live .hand-tag,body.cam-live .sheet,
+body.cam-live .control-bar,body.cam-live .hand-tag,body.cam-live .zoom-btn,body.cam-live .sheet,
 body.cam-live .modal-wrap{-webkit-backdrop-filter:none;backdrop-filter:none}
 body.cam-live .countdown{background:rgba(6,24,48,.86)}
 body.cam-live .cam-card{background:rgba(5,18,42,.9)}
@@ -207,7 +253,7 @@ body.cam-live .gifts{transition:none}
   h1{font-size:28px}
 }
 @media(prefers-reduced-motion:reduce){
-  .star{animation:none}
+  .star,.live-dot{animation:none}
   *{transition-duration:.01ms!important}
 }
 </style>
@@ -238,16 +284,24 @@ body.cam-live .gifts{transition:none}
       <h1>Merry Christmas</h1>
       <p class="subtitle">极光之下，很多回忆 · 张开手掌，星河展开</p>
     </div>
-      <div class="cam-card">
-        <button class="cam-btn" id="camBtn" type="button">📷 开启摄像头 ·<br>开始互动</button>
-        <button class="preview-toggle" id="previewToggle" type="button" aria-expanded="false">展开预览 ∨</button>
+      <div class="cam-card" id="camCard">
+        <div class="cam-head expanded-only">
+          <span class="cam-head-label">📷 摄像头</span>
+          <button class="minimize-btn" id="minimizeBtn" type="button" aria-label="缩小摄像头界面">− 缩小</button>
+        </div>
+        <button class="cam-btn expanded-only" id="camBtn" type="button">开启摄像头 ·<br>开始互动</button>
         <div class="preview" id="preview">
-          <div class="preview-wrap">
+          <div class="preview-wrap" id="previewWrap">
             <video id="camVideo" playsinline muted></video>
+            <div class="cam-placeholder" aria-hidden="true">📷</div>
             <div class="hand-tag" id="handTag" data-state="none" role="status">👋 未检测到手</div>
+            <span class="live-dot" id="liveDot" aria-hidden="true"></span>
+            <span class="mini-badge" id="miniBadge" aria-hidden="true">—</span>
+            <button class="zoom-btn" id="zoomBtn" type="button" aria-label="放大摄像头预览" aria-pressed="false">⛶ 放大</button>
+            <button class="mini-expand" id="miniExpandBtn" type="button" aria-label="打开摄像头界面"></button>
           </div>
-          <p class="cam-status" id="camStatus">摄像头未开启。开启后把手举到镜头前：张开手掌展开，握拳聚拢。</p>
-          <p class="cam-privacy">🔒 画面只在你的设备本地识别，不上传、不保存。</p>
+          <p class="cam-status expanded-only" id="camStatus">摄像头未开启。开启后张开手掌展开、握拳聚拢；点预览可放大。</p>
+          <p class="cam-privacy expanded-only">🔒 本地识别，不上传。缩小后照常运行。</p>
         </div>
       </div>
   </header>
@@ -301,7 +355,7 @@ body.cam-live .gifts{transition:none}
         <li><span class="ic">🖐️</span><span><b>张开手掌</b>——卡片向外散开，变成一片星河。</span></li>
         <li><span class="ic">✊</span><span><b>握紧拳头</b>——卡片慢慢聚拢，重新拼成圣诞树。</span></li>
         <li><span class="ic">💡</span><span>小提示：<b>手掌正对摄像头、距离约 30–60cm、光线充足</b>时最灵敏；觉得展开费劲，可以在「设置」里调高灵敏度。</span></li>
-        <li><span class="ic">📷</span><span>点「开启摄像头」或底部「手势」，把手举到镜头前即可。画面<b>只在本地处理</b>，不上传、不保存。</span></li>
+        <li><span class="ic">📷</span><span>点「开启摄像头」或底部「手势」，把手举到镜头前即可。画面<b>只在本地处理</b>，不上传、不保存。摄像头界面右上角点「− 缩小」可收成小窗（识别照常运行），点小窗重新打开；点预览画面可放大。</span></li>
         <li><span class="ic">🎚️</span><span>没有摄像头也没关系：拖动底部滑杆，或点「散开」按钮，同样能展开和聚拢。</span></li>
         <li><span class="ic">🖼️</span><span>点「上传」可以把自己的照片放进卡片里，再点「保存」导出成图片，分享给朋友。</span></li>
       </ul>
@@ -660,27 +714,64 @@ document.addEventListener("keydown", function(e){
 /* ---------- camera + MediaPipe Hands ---------- */
 var camBtn = document.getElementById("camBtn");
 var gestureBtn = document.getElementById("gestureBtn");
-var preview = document.getElementById("preview");
-var previewToggle = document.getElementById("previewToggle");
+var camCard = document.getElementById("camCard");
+var minimizeBtn = document.getElementById("minimizeBtn");
+var miniExpandBtn = document.getElementById("miniExpandBtn");
+var previewWrap = document.getElementById("previewWrap");
+var zoomBtn = document.getElementById("zoomBtn");
+var miniBadge = document.getElementById("miniBadge");
 var camStatus = document.getElementById("camStatus");
 var video = document.getElementById("camVideo");
 var handTag = document.getElementById("handTag");
 var camStream = null, hands = null, camRunning = false, camStarting = false, sending = false;
 var lastVideoTime = -1, lastCamState = "", handsScriptPromise = null;
 
-previewToggle.addEventListener("click", function(){
-  var open = preview.classList.toggle("open");
-  previewToggle.setAttribute("aria-expanded", String(open));
-  previewToggle.textContent = open ? "收起预览 ∧" : "展开预览 ∨";
+/* 摄像头界面三态：展开 / 缩小成小窗 / 预览放大。
+   状态只记在本次打开内；缩小只改界面尺寸，video 始终小尺寸可见播放，
+   camLoop 送帧与手势识别完全不受影响，停止摄像头仍是独立按钮。 */
+var camUiMini = false;      /* true = 缩小状态 */
+var previewZoom = false;    /* true = 预览放大（仅展开状态） */
+function setPreviewZoom(on){
+  previewZoom = !!on && !camUiMini;
+  camCard.classList.toggle("is-zoom", previewZoom);
+  zoomBtn.textContent = previewZoom ? "⤡ 还原" : "⛶ 放大";
+  zoomBtn.setAttribute("aria-pressed", String(previewZoom));
+  zoomBtn.setAttribute("aria-label", previewZoom ? "还原摄像头预览大小" : "放大摄像头预览");
+}
+function setCamUiMini(mini){
+  camUiMini = !!mini;
+  if (camUiMini) setPreviewZoom(false);
+  camCard.classList.toggle("is-mini", camUiMini);
+  miniExpandBtn.setAttribute("aria-label", camRunning
+    ? "摄像头识别中，点按打开摄像头界面"
+    : "打开摄像头界面");
+}
+minimizeBtn.addEventListener("click", function(){ setCamUiMini(true); });
+miniExpandBtn.addEventListener("click", function(e){
+  e.stopPropagation();   /* 否则冒泡到预览区，重新打开后会顺带触发放大 */
+  setCamUiMini(false);
+});
+zoomBtn.addEventListener("click", function(e){
+  e.stopPropagation();
+  setPreviewZoom(!previewZoom);
+});
+previewWrap.addEventListener("click", function(){
+  if (camUiMini) setCamUiMini(false);
+  else setPreviewZoom(!previewZoom);
 });
 function openPreview(){
-  if (!preview.classList.contains("open")) previewToggle.click();
+  /* 预览在展开状态下始终可见；缩小状态下开启摄像头也保持小窗，不自动弹回打扰 */
 }
 function setCamUI(live){
   document.body.classList.toggle("cam-live", live);   /* 流畅模式开关 */
+  camCard.classList.toggle("is-live", live);          /* 小窗绿点/角标、📷 占位显隐 */
+  if (!live) miniBadge.textContent = "—";
+  miniExpandBtn.setAttribute("aria-label", live
+    ? "摄像头识别中，点按打开摄像头界面"
+    : "打开摄像头界面");
   makeFlakes();
   camBtn.classList.toggle("live", live);
-  camBtn.innerHTML = live ? "⏹ 停止摄像头" : "📷 开启摄像头 ·<br>开始互动";
+  camBtn.innerHTML = live ? "⏹ 停止摄像头" : "开启摄像头 ·<br>开始互动";
   gestureBtn.classList.toggle("on", live);
   gestureBtn.setAttribute("aria-pressed", String(live));
 }
@@ -735,6 +826,7 @@ function onHandsResults(results){
   var lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
   if (!lm){
     /* 不立刻改目标值：frame 里保持 0.5 秒后才缓慢回落 */
+    if (miniBadge.textContent !== "—") miniBadge.textContent = "—";
     setHandTag("none", "👋 未检测到手");
     setCamStatus("none", "👋 没看到手——手掌正对镜头，距离约 30–60cm，张开试试。");
     return;
@@ -747,6 +839,8 @@ function onHandsResults(results){
   smoothedTarget = smoothedTarget === null ? v : smoothedTarget + (v - smoothedTarget) * .85;
   target = smoothedTarget;
   var pct = Math.round(target * 100);
+  var badgeText = pct + "%";
+  if (miniBadge.textContent !== badgeText) miniBadge.textContent = badgeText;
   if (target > .65){
     setHandTag("open", "🖐️ 张开手掌 " + pct + "%");
     setCamStatus("open", "🖐️ 张开手掌——星河展开中，握拳聚拢。");
@@ -845,6 +939,7 @@ function startCamera(){
       smoothedTarget = expansion;
       target = expansion;
       setCamUI(true);
+      miniBadge.textContent = "—";
       setHandTag("none", "👋 未检测到手");
       handTag.classList.add("show");
       camStatus.textContent = "👋 把手举到镜头前：张开手掌展开，握拳聚拢。";
