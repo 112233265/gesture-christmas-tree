@@ -131,6 +131,30 @@ h1{
 .hand-tag[data-state="open"]{color:#7df0c8;border-color:rgba(125,240,200,.65)}
 .hand-tag[data-state="fist"]{color:#a8d4ff;border-color:rgba(140,200,255,.55)}
 .hand-tag[data-state="none"]{color:#cfe0f2;border-color:rgba(200,220,245,.4)}
+.hand-tag[data-state="loading"]{color:#ffe3a1;border-color:rgba(255,215,130,.65)}
+.hand-tag[data-state="mid"]{color:#ffe3a1;border-color:rgba(255,215,130,.65)}
+/* 手掌取景框：把手放进框里，检测到变绿；加强检测时橙色呼吸提示 */
+.hand-guide{
+  position:absolute;inset:11% 17%;z-index:3;pointer-events:none;
+  border:2px dashed rgba(255,227,161,.8);border-radius:18px;
+  display:none;align-items:center;justify-content:center;
+  transition:border-color .25s,box-shadow .25s
+}
+.hand-guide span{font-size:42px;opacity:.32}
+.cam-card.is-live .hand-guide{display:flex}
+.cam-card.is-mini .hand-guide{display:none!important}
+.hand-guide.is-found{border-color:#2ee66b;border-style:solid;box-shadow:0 0 0 2px rgba(46,230,107,.25),inset 0 0 24px rgba(46,230,107,.14)}
+.hand-guide.is-found span{opacity:.1}
+.hand-guide.is-boost{border-color:rgba(255,183,71,.95);animation:guidePulse 1.4s ease-in-out infinite}
+@keyframes guidePulse{0%,100%{box-shadow:0 0 0 0 rgba(255,183,71,0)}50%{box-shadow:0 0 0 5px rgba(255,183,71,.22)}}
+.cam-tip{
+  position:absolute;left:6px;right:88px;bottom:6px;z-index:4;display:none;pointer-events:none;
+  padding:6px 9px;border-radius:10px;background:rgba(4,12,32,.88);
+  border:1px solid rgba(255,215,130,.5);color:#ffe9bd;
+  font-size:11px;font-weight:700;line-height:1.45
+}
+.cam-tip.show{display:block}
+.cam-card.is-mini .cam-tip{display:none!important}
 .sens-val{color:#ffd76a;font-weight:900;font-variant-numeric:tabular-nums}
 .cam-status{font-size:11px;line-height:1.5;color:#cfe8ff;margin:7px 2px 0}
 .cam-privacy{font-size:10.5px;line-height:1.5;color:#8fb8d8;margin:4px 2px 2px}
@@ -273,7 +297,7 @@ body.cam-live .gifts{transition:none}
   h1{font-size:28px}
 }
 @media(prefers-reduced-motion:reduce){
-  .star,.live-dot{animation:none}
+  .star,.live-dot,.hand-guide.is-boost{animation:none}
   *{transition-duration:.01ms!important}
 }
 </style>
@@ -316,6 +340,8 @@ body.cam-live .gifts{transition:none}
             <video id="camVideo" playsinline muted></video>
             <div class="cam-placeholder" aria-hidden="true">📷</div>
             <div class="hand-tag" id="handTag" data-state="none" role="status">👋 未检测到手</div>
+            <div class="hand-guide" id="handGuide" aria-hidden="true"><span>✋</span></div>
+            <div class="cam-tip" id="camTip" role="status"></div>
             <span class="live-dot" id="liveDot" aria-hidden="true"></span>
             <span class="mini-badge" id="miniBadge" aria-hidden="true">—</span>
             <button class="zoom-btn" id="zoomBtn" type="button" aria-label="放大摄像头预览" aria-pressed="false">⛶ 放大</button>
@@ -375,7 +401,7 @@ body.cam-live .gifts{transition:none}
       <ul>
         <li><span class="ic">🖐️</span><span><b>张开手掌</b>——卡片向外散开，变成一片星河。</span></li>
         <li><span class="ic">✊</span><span><b>握紧拳头</b>——卡片慢慢聚拢，重新拼成圣诞树。</span></li>
-        <li><span class="ic">💡</span><span>小提示：<b>手掌正对摄像头、距离约 30–60cm、光线充足</b>时最灵敏；觉得展开费劲，可以在「设置」里调高灵敏度。</span></li>
+        <li><span class="ic">💡</span><span>小提示：把手掌放进预览里的<b>取景框</b>，<b>框变绿就是检测到了</b>；手掌正对摄像头、距离约 30–60cm、光线充足时最准。一直检测不到时页面会自动加强检测并轮换给出提示，跟着提示调整即可；觉得展开费劲，可以在「设置」里调高灵敏度。</span></li>
         <li><span class="ic">📷</span><span>点「开启摄像头」或底部「手势」，把手举到镜头前即可。画面<b>只在本地处理</b>，不上传、不保存。摄像头界面右上角点「− 缩小」可收成小窗（识别照常运行），点小窗重新打开；点预览画面可放大。</span></li>
         <li><span class="ic">🎚️</span><span>没有摄像头也没关系：拖动底部滑杆，或点「散开」按钮，同样能展开和聚拢。</span></li>
         <li><span class="ic">🖼️</span><span>点「上传」可以把自己的照片放进卡片里，再点「保存」导出成图片，分享给朋友。</span></li>
@@ -783,6 +809,20 @@ var video = document.getElementById("camVideo");
 var handTag = document.getElementById("handTag");
 var camStream = null, hands = null, camRunning = false, camStarting = false, sending = false;
 var lastVideoTime = -1, lastCamState = "", handsScriptPromise = null;
+var handGuide = document.getElementById("handGuide");
+var camTip = document.getElementById("camTip");
+/* 检出率相关状态：连续无手约 2 秒进「加强检测」（暗光增强+放宽阈值+提高送帧率），
+   检测到手立刻恢复；识别回调长时间不来（管线卡死）自动重启 Hands 一次。 */
+var boostMode = false, noHandSince = 0, lastResultAt = 0, camStartedAt = 0;
+var lastSendAt = 0, lastLoopAt = 0, lastPlayTry = 0, camLoopId = 0;
+var handsRestarting = false, handsRestarted = false;
+var NO_HAND_TIPS = [
+  "💡 把手掌正对镜头，手指张开",
+  "💡 离手机约 30–60cm，整只手放进框里",
+  "💡 光线太暗？开灯或面对光源试试",
+  "💡 手不要贴太近，也别只露手指尖",
+  "💡 背景尽量简单，手别和脸重叠"
+];
 
 /* 摄像头界面三态：展开 / 缩小成小窗 / 预览放大。
    状态只记在本次打开内；缩小只改界面尺寸，video 始终小尺寸可见播放，
@@ -844,6 +884,41 @@ function loadScript(src){
 function dist(a, b){ var dx = a.x-b.x, dy = a.y-b.y; return Math.sqrt(dx*dx + dy*dy); }
 function clamp01(v){ return Math.max(0, Math.min(1, v)); }
 
+/* 检测参数：完整模型（modelComplexity 1）比轻量模型检出更准，靠送帧节流保流畅；
+   门槛降到 .25 减少漏检，加强检测时再放宽到 .15。selfieMode 与前置预览镜像一致。 */
+function applyHandsOptions(){
+  if (!hands) return;
+  try {
+    hands.setOptions({
+      maxNumHands: 1, selfieMode: true, modelComplexity: 1,
+      minDetectionConfidence: boostMode ? .15 : .25,
+      minTrackingConfidence: boostMode ? .15 : .25
+    });
+  } catch (e) { /* 个别机型不支持动态改参时保持原参数，不报错 */ }
+}
+function setBoost(on){
+  on = !!on;
+  if (boostMode === on) return;
+  boostMode = on;
+  handGuide.classList.toggle("is-boost", on && !handGuide.classList.contains("is-found"));
+  applyHandsOptions();
+}
+/* 暗光增强：只在加强检测（检测不到手）时把完整 video 帧画到离屏 canvas
+   提亮/加对比再送检；正常检测直接送 video，零额外开销。
+   送的始终是完整帧，预览的 object-fit 裁切不影响检测画面。 */
+var enhanceCanvas = document.createElement("canvas");
+var enhanceCtx = enhanceCanvas.getContext("2d");
+function getSendImage(){
+  if (!boostMode || !video.videoWidth) return video;
+  var w = video.videoWidth, h = video.videoHeight;
+  if (enhanceCanvas.width !== w || enhanceCanvas.height !== h){
+    enhanceCanvas.width = w; enhanceCanvas.height = h;
+  }
+  try { enhanceCtx.filter = "brightness(1.45) contrast(1.18) saturate(1.15)"; } catch (e) {}
+  enhanceCtx.drawImage(video, 0, 0, w, h);
+  return enhanceCanvas;
+}
+
 /* 四指（不含拇指，拇指位置噪声大）：指根/近节/远节/指尖 + 张满时指尖到腕部的典型距离（以掌长为单位） */
 var FINGERS = [
   {mcp:5,  pip:6,  dip:7,  tip:8,  openReach:1.72},   /* 食指 */
@@ -882,14 +957,34 @@ function setCamStatus(state, text){
 }
 function onHandsResults(results){
   if (!camRunning) return;
+  lastResultAt = performance.now();
   var lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
   if (!lm){
     /* 不立刻改目标值：frame 里保持 0.5 秒后才缓慢回落 */
+    var now = performance.now();
+    if (!noHandSince) noHandSince = now;
+    var elapsed = now - noHandSince;
+    if (elapsed >= 2000) setBoost(true);   /* 连续约 2 秒无手 → 加强检测 */
+    handGuide.classList.remove("is-found");
+    if (boostMode) handGuide.classList.add("is-boost");
     if (miniBadge.textContent !== "—") miniBadge.textContent = "—";
-    setHandTag("none", "👋 未检测到手");
-    setCamStatus("none", "👋 没看到手——手掌正对镜头，距离约 30–60cm，张开试试。");
+    setHandTag("none", "🔍 检测中 · 未找到手");
+    setCamStatus(boostMode ? "none-boost" : "none", boostMode
+      ? "🔍 加强检测中——把手掌放进取景框，正对镜头、距离约 30–60cm。"
+      : "👋 没看到手——把手掌放进取景框，正对镜头试试。");
+    if (elapsed >= 3000){   /* 超过约 3 秒轮换具体提示（缩小状态下 CSS 隐藏大提示） */
+      var tip = NO_HAND_TIPS[Math.floor((elapsed - 3000) / 2600) % NO_HAND_TIPS.length];
+      if (camTip.textContent !== tip) camTip.textContent = tip;
+      camTip.classList.add("show");
+    }
     return;
   }
+  noHandSince = 0;
+  handsRestarted = false;
+  camTip.classList.remove("show");
+  setBoost(false);   /* 检测到手恢复正常参数 */
+  handGuide.classList.add("is-found");
+  handGuide.classList.remove("is-boost");
   lastHandSeen = performance.now();
   var res = computeRawOpenness(lm);
   lastRawOpenness = res.raw;
@@ -902,31 +997,101 @@ function onHandsResults(results){
   if (miniBadge.textContent !== badgeText) miniBadge.textContent = badgeText;
   if (target > .65){
     setHandTag("open", "🖐️ 张开手掌 " + pct + "%");
-    setCamStatus("open", "🖐️ 张开手掌——星河展开中，握拳聚拢。");
+    setCamStatus("open", "✅ 已检测到手 · 张开手掌——星河展开中，握拳聚拢。");
   } else if (target < .3){
     setHandTag("fist", "✊ 握拳 " + pct + "%");
-    setCamStatus("fist", "✊ 握拳——聚拢成圣诞树，张开手掌展开。");
+    setCamStatus("fist", "✅ 已检测到手 · 握拳——聚拢成圣诞树，张开手掌展开。");
   } else {
     setHandTag("mid", "✋ 张开程度 " + pct + "%");
-    setCamStatus("mid", "✋ 识别中…张得越开，星河越散。");
+    setCamStatus("mid", "✅ 已检测到手 · 张得越开，星河越散。");
   }
   if (res.palm < .10) setCamStatus("far", "🔭 手有点远——靠近一点（约 30–60cm）更灵敏。");
   else if (res.palm > .42) setCamStatus("near", "🤚 手太近了——稍微退后一点，整只手入镜更准。");
 }
-function camLoop(){
-  if (!camRunning) return;
-  /* rAF 连续送帧、不人为限速；上一帧还在推理时不排队（避免延迟堆积），
-     同一视频帧不重复送（省算力，手机上帧率更高）。 */
-  if (hands && video.readyState >= 2 && !sending && video.currentTime !== lastVideoTime){
-    lastVideoTime = video.currentTime;
-    sending = true;
-    hands.send({image: video}).then(function(){ sending = false; }, function(){ sending = false; });
+/* 识别管线卡死自恢复：回调长时间不来时自动重启 Hands 实例一次并提示，
+   重启后仍无回调则提示手动重开，不无限循环。检测到手后重置次数。 */
+function restartHands(){
+  handsRestarted = true;
+  handsRestarting = true;
+  sending = false;
+  setHandTag("loading", "⏳ 识别重启中…");
+  setCamStatus("restarting", "⏳ 识别无响应，正在自动重启一次…");
+  toast("⏳ 手势识别无响应，正在自动重启");
+  var old = hands;
+  hands = null;
+  var closed = Promise.resolve();
+  try {
+    if (old && old.close) closed = Promise.race([
+      old.close(),
+      new Promise(function(r){ setTimeout(r, 1500); })
+    ]);
+  } catch (e) {}
+  closed.catch(function(){}).then(function(){
+    if (!camRunning) return null;
+    return ensureHands();
+  }).then(function(){
+    handsRestarting = false;
+    if (!camRunning) return;
+    lastResultAt = performance.now();
+    lastVideoTime = -1;
+    lastSendAt = 0;
+    setHandTag("none", "🔍 检测中 · 未找到手");
+    setCamStatus("detecting", "👋 识别已重启——把手掌放进取景框试试。");
+  }).catch(function(){
+    handsRestarting = false;
+    if (!camRunning) return;
+    setCamStatus("stuck", "⚠️ 识别重启失败——点「停止摄像头」再重新开启，或拖滑杆继续玩。");
+  });
+}
+function camLoop(id){
+  if (!camRunning || id !== camLoopId) return;
+  requestAnimationFrame(function(){ camLoop(id); });
+  var now = performance.now();
+  /* 切后台/锁屏回来时 rAF 停过一段时间：重置计时，别误判管线卡死或无手时长 */
+  if (lastLoopAt && now - lastLoopAt > 2000){
+    lastResultAt = now;
+    if (noHandSince) noHandSince += now - lastLoopAt;
   }
-  requestAnimationFrame(camLoop);
+  lastLoopAt = now;
+  /* 缩小状态下 video 仍小尺寸可见播放；若被系统暂停，尝试恢复播放保证送帧不中断 */
+  if (video.paused && camStream && now - lastPlayTry > 1000){
+    lastPlayTry = now;
+    var p = video.play();
+    if (p && p.catch) p.catch(function(){});
+  }
+  /* 看门狗：开启 6 秒后、连续 5 秒没有任何识别回调 → 管线疑似卡死 */
+  if (!handsRestarting && camStartedAt && now - camStartedAt > 6000 &&
+      lastResultAt && now - lastResultAt > 5000){
+    if (!handsRestarted) restartHands();
+    else setCamStatus("stuck", "⚠️ 识别好像卡住了——点「停止摄像头」再重新开启试试。");
+  }
+  /* 送帧节流：正常约 18fps（55ms）、加强检测约 30fps（33ms）；
+     上一帧还在推理时不排队（避免延迟堆积），同一视频帧不重复送。
+     若 send 的 Promise 挂死，sending 不释放、回调停滞，看门狗会重启管线。 */
+  var interval = boostMode ? 33 : 55;
+  if (hands && !handsRestarting && video.readyState >= 2 && !sending &&
+      video.currentTime !== lastVideoTime && now - lastSendAt >= interval){
+    lastVideoTime = video.currentTime;
+    lastSendAt = now;
+    sending = true;
+    try {
+      hands.send({image: getSendImage()}).then(
+        function(){ sending = false; },
+        function(){ sending = false; }
+      );
+    } catch (e) { sending = false; }
+  }
 }
 function stopCamera(msg){
   camRunning = false;
   camStarting = false;
+  camLoopId++;            /* 让旧的送帧循环退出，避免重开后双循环 */
+  sending = false;
+  boostMode = false;
+  noHandSince = 0;
+  handsRestarting = false;
+  handGuide.classList.remove("is-found", "is-boost");
+  camTip.classList.remove("show");
   if (camStream){ camStream.getTracks().forEach(function(t){ t.stop(); }); camStream = null; }
   video.srcObject = null;
   if (mode === "camera") mode = "idle";
@@ -952,8 +1117,8 @@ function ensureHands(){
       hands = new window.Hands({locateFile:function(f){
         return "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/" + f;
       }});
-      /* modelComplexity 0 = 轻量模型，手机上帧率最高；检测/跟踪门槛降到 .35，更容易认出手 */
-      hands.setOptions({maxNumHands:1, modelComplexity:0, minDetectionConfidence:.35, minTrackingConfidence:.35});
+      /* 完整模型 + 低门槛优先检出率，流畅靠送帧节流（见 camLoop） */
+      applyHandsOptions();
       hands.onResults(onHandsResults);
     }
     /* 把模型下载/初始化也算进「正在加载」阶段，好了再提示举手，不假装已就绪 */
@@ -962,6 +1127,22 @@ function ensureHands(){
     }
     return hands;
   });
+}
+/* 尝试连续对焦/曝光/白平衡：暗光和手移动时画面更稳、更易检出；
+   只申请设备声明支持的模式，不支持就跳过，绝不报错中断开启流程。 */
+function tryContinuousFocus(stream){
+  try {
+    var track = stream.getVideoTracks && stream.getVideoTracks()[0];
+    if (!track || !track.applyConstraints) return;
+    var caps = track.getCapabilities ? track.getCapabilities() : {};
+    var adv = [];
+    if (caps.focusMode && caps.focusMode.indexOf("continuous") >= 0) adv.push({focusMode:"continuous"});
+    if (caps.exposureMode && caps.exposureMode.indexOf("continuous") >= 0) adv.push({exposureMode:"continuous"});
+    if (caps.whiteBalanceMode && caps.whiteBalanceMode.indexOf("continuous") >= 0) adv.push({whiteBalanceMode:"continuous"});
+    if (!adv.length) return;
+    var p = track.applyConstraints({advanced: adv});
+    if (p && p.catch) p.catch(function(){});
+  } catch (e) {}
 }
 /* 手势识别脚本/模型只在用户点「开启摄像头」时才加载：首屏零预下载，
    打开页面不为用不上的功能付流量和 CPU（国内网络下尤其明显）。 */
@@ -977,6 +1158,15 @@ function startCamera(){
   openPreview();
   camStarting = true;
   lastCamState = "";
+  boostMode = false;
+  noHandSince = 0;
+  handsRestarted = false;
+  handsRestarting = false;
+  handGuide.classList.remove("is-found", "is-boost");
+  camTip.classList.remove("show");
+  applyHandsOptions();   /* 复用旧实例时也恢复正常参数（上次可能停在加强检测） */
+  setHandTag("loading", "⏳ 加载识别中…");
+  handTag.classList.add("show");
   camStatus.textContent = "⏳ 正在加载手势识别…第一次开启要下载识别模型，请稍等。";
   camBtn.innerHTML = "⏳ 正在加载<br>手势识别…";
   camBtn.setAttribute("aria-busy", "true");
@@ -984,11 +1174,13 @@ function startCamera(){
   /* 点了开启才加载识别脚本+模型，并与摄像头授权并行，少等一截 */
   Promise.all([
     navigator.mediaDevices.getUserMedia({
-      video:{facingMode:"user", width:{ideal:480}, height:{ideal:360}, frameRate:{ideal:30}}, /* 480x360 识别已够用，换更高送帧率 */
+      /* 640x480 ideal（不强制 exact，免部分机型失败）：比 480x360 检出明显更稳 */
+      video:{facingMode:"user", width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:30}},
       audio:false
     }).then(function(stream){
       camStream = stream;
       video.srcObject = stream;
+      tryContinuousFocus(stream);
       return video.play();
     }),
     ensureHands()
@@ -997,17 +1189,22 @@ function startCamera(){
       camStarting = false;
       camRunning = true;
       mode = "camera";
+      camStartedAt = performance.now();
+      lastResultAt = camStartedAt;
+      noHandSince = camStartedAt;   /* 从开启起算无手时长，2 秒后自动加强检测 */
+      lastLoopAt = 0;
+      lastSendAt = 0;
       lastHandSeen = performance.now();
       lastVideoTime = -1;
       smoothedTarget = expansion;
       target = expansion;
       setCamUI(true);
       miniBadge.textContent = "—";
-      setHandTag("none", "👋 未检测到手");
+      setHandTag("none", "🔍 检测中 · 未找到手");
       handTag.classList.add("show");
-      camStatus.textContent = "👋 把手举到镜头前：张开手掌展开，握拳聚拢。";
+      camStatus.textContent = "👋 把手掌放进取景框：张开展开、握拳聚拢，框变绿就是检测到了。";
       toast("✋ 手势互动已开启（画面只在本地识别）");
-      camLoop();
+      camLoop(++camLoopId);
     })
     .catch(function(err){
       var denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
